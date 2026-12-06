@@ -17,6 +17,20 @@ Prérequis : Minikube démarré (`minikube status`) et l'application déjà dép
 
 ---
 
+## Méthode rapide (automatisée)
+
+```bash
+./jenkins/start.sh                       # construit et démarre Jenkins
+./jenkins/setup.sh                       # admin + kubeconfig + job shopcrm (affiche le mot de passe admin)
+./jenkins/add-dockerhub-credential.sh    # À LANCER SOI-MÊME : demande le token Docker Hub sans l'afficher
+```
+
+Puis, dans http://localhost:8090 (utilisateur `admin`, mot de passe affiché par `setup.sh` et conservé dans
+`~/.jenkins-admin-password`) : job **shopcrm → Build Now**.
+
+Les sections 1 à 5 ci-dessous décrivent la même configuration faite à la main dans l'interface web
+(utile pour comprendre, ou pour l'expliquer pendant la soutenance).
+
 ## 1. Lancer Jenkins
 
 ```bash
