@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: shop
+  labels: { app: frontend, tier: frontend, app.kubernetes.io/part-of: shop }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: frontend }
+  template:
+    metadata:
+      labels: { app: frontend, tier: frontend, app.kubernetes.io/part-of: shop }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101           # utilisateur "nginx" de l'image unprivileged
+      containers:
+        - name: frontend
+          image: local/shop-frontend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: shop
+  labels: { app: frontend, app.kubernetes.io/part-of: shop }
+spec:
+  selector: { app: frontend }
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

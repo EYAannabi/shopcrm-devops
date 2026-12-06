@@ -1,0 +1,27 @@
+# Point d'entrée : kubectl apply -k k8s/
+# La CI (étape 3) remplace les images ci-dessous par les images Docker Hub taguées (kustomize edit set image).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 00-namespace.yaml
+  - 01-configmap.yaml
+  - 02-secret.yaml
+  - 10-postgres.yaml
+  - 11-rabbitmq.yaml
+  - 20-utilisateurs.yaml
+  - 21-catalogue.yaml
+  - 22-commandes.yaml
+  - 23-crm.yaml
+  - 24-frontend.yaml
+  - 30-ingress.yaml
+images:
+  - name: local/shop-utilisateurs
+    newTag: latest
+  - name: local/shop-catalogue
+    newTag: latest
+  - name: local/shop-commandes
+    newTag: latest
+  - name: local/shop-crm
+    newTag: latest
+  - name: local/shop-frontend
+    newTag: latest

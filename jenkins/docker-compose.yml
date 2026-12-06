@@ -1,0 +1,31 @@
+# Jenkins en conteneur : lancer avec ./jenkins/start.sh (calcule DOCKER_GID)
+name: jenkins
+services:
+  jenkins:
+    build: .
+    image: shop-jenkins:lts
+    container_name: jenkins
+    restart: unless-stopped
+    ports:
+      - "8090:8080"     # interface web (8080 est déjà pris par la gateway docker compose)
+      - "50000:50000"   # agents Jenkins
+    # Accès au socket Docker de l'hôte : le conteneur rejoint le groupe propriétaire du socket
+    group_add:
+      - "${DOCKER_GID:-999}"
+    environment:
+      # ALLOW_LOCAL_CHECKOUT : autorise le checkout du dépôt Git local monté dans /projects/devops
+      JAVA_OPTS: "-Xmx768m -Dhudson.plugins.git.GitSCM.ALLOW_LOCAL_CHECKOUT=true"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ..:/projects/devops:ro          # dépôt Git du projet (lecture seule)
+    networks:
+      - default
+      - minikube                        # pour joindre l'API Kubernetes 192.168.49.2:8443
+
+networks:
+  minikube:
+    external: true                      # réseau créé par "minikube start --driver=docker"
+
+volumes:
+  jenkins_home:

@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: commandes
+  namespace: shop
+  labels: { app: commandes, tier: backend, app.kubernetes.io/part-of: shop }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: commandes }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }   # mise à jour sans interruption
+  template:
+    metadata:
+      labels: { app: commandes, tier: backend, app.kubernetes.io/part-of: shop }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000          # utilisateur "node" de l'image
+      containers:
+        - name: commandes
+          image: local/shop-commandes:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3003
+          envFrom:
+            - configMapRef: { name: shop-config }
+            - secretRef: { name: shop-secret }
+          env:
+            - name: PORT
+              value: "3003"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          startupProbe:          # laisse jusqu'à 150 s pour attendre la BDD et migrer
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:        # retire le pod du Service s'il ne répond plus
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:         # redémarre le conteneur s'il est bloqué
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 192Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: commandes
+  namespace: shop
+  labels: { app: commandes, tier: backend, app.kubernetes.io/part-of: shop }
+spec:
+  selector: { app: commandes }
+  ports:
+    - name: http
+      port: 3003
+      targetPort: http

@@ -1,0 +1,13 @@
+# Configuration non sensible partagée par les microservices
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shop-config
+  namespace: shop
+data:
+  NODE_ENV: "production"
+  DB_HOST: "postgres"
+  DB_PORT: "5432"
+  DB_NAME: "shop"
+  CATALOGUE_URL: "http://catalogue:3002"
+  JWT_EXPIRES_IN: "8h"

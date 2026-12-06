@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShopCRM : e-commerce avec CRM intégré</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>🛒 ShopCRM</h1>
+    <nav>
+      <button data-view="shop" class="active">Boutique</button>
+      <button data-view="orders" class="auth-only">Mes commandes</button>
+      <button data-view="crm" class="admin-only">CRM</button>
+    </nav>
+    <div id="session"></div>
+  </header>
+
+  <div id="toast" hidden></div>
+
+  <main>
+    <!-- Connexion / inscription -->
+    <section id="auth-panel" class="card guest-only">
+      <div class="auth-grid">
+        <form id="login-form">
+          <h2>Connexion</h2>
+          <input name="email" type="email" placeholder="Email" required>
+          <input name="password" type="password" placeholder="Mot de passe" required>
+          <button type="submit">Se connecter</button>
+          <p class="hint">Admin de démo : admin@shop.local / admin123</p>
+        </form>
+        <form id="register-form">
+          <h2>Inscription</h2>
+          <input name="name" placeholder="Nom" required>
+          <input name="email" type="email" placeholder="Email" required>
+          <input name="password" type="password" placeholder="Mot de passe (6 caractères min.)" minlength="6" required>
+          <button type="submit">Créer mon compte</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Boutique -->
+    <section id="view-shop" class="view">
+      <div class="shop-layout">
+        <div>
+          <h2>Produits</h2>
+          <div id="products" class="grid"></div>
+        </div>
+        <aside class="card auth-only">
+          <h2>Panier</h2>
+          <ul id="cart"></ul>
+          <p class="total">Total : <strong id="cart-total">0,00 €</strong></p>
+          <button id="checkout">Commander</button>
+        </aside>
+      </div>
+      <form id="product-form" class="card admin-only">
+        <h2>Ajouter un produit (admin)</h2>
+        <div class="row">
+          <input name="name" placeholder="Nom" required>
+          <input name="category" placeholder="Catégorie">
+          <input name="price" type="number" step="0.01" min="0" placeholder="Prix" required>
+          <input name="stock" type="number" min="0" placeholder="Stock" required>
+          <button type="submit">Ajouter</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Mes commandes -->
+    <section id="view-orders" class="view" hidden>
+      <h2>Mes commandes</h2>
+      <p class="hint">Carte de test acceptée : 4242 4242 4242 4242. Une carte finissant par 0000 est refusée.</p>
+      <table>
+        <thead><tr><th>#</th><th>Date</th><th>Articles</th><th>Total</th><th>Statut</th><th>Actions</th></tr></thead>
+        <tbody id="orders"></tbody>
+      </table>
+      <h2>Mes tickets SAV</h2>
+      <table>
+        <thead><tr><th>#</th><th>Commande</th><th>Sujet</th><th>Statut</th><th>Créé le</th></tr></thead>
+        <tbody id="my-tickets"></tbody>
+      </table>
+    </section>
+
+    <!-- CRM (admin) -->
+    <section id="view-crm" class="view" hidden>
+      <div class="crm-header">
+        <h2>Fiches clients</h2>
+        <button id="crm-refresh" class="secondary">↻ Rafraîchir</button>
+      </div>
+      <table>
+        <thead><tr><th>Client</th><th>Email</th><th>Commandes</th><th>CA</th><th>Segment</th><th>Tickets ouverts</th><th>Dernière commande</th></tr></thead>
+        <tbody id="customers"></tbody>
+      </table>
+      <h2>Tickets SAV</h2>
+      <table>
+        <thead><tr><th>#</th><th>Client</th><th>Commande</th><th>Sujet</th><th>Description</th><th>Statut</th></tr></thead>
+        <tbody id="tickets"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer>
+    API (Swagger) :
+    <a href="/api/users/docs/" target="_blank">utilisateurs</a> ·
+    <a href="/api/catalog/docs/" target="_blank">catalogue</a> ·
+    <a href="/api/orders/docs/" target="_blank">commandes</a> ·
+    <a href="/api/crm/docs/" target="_blank">crm</a>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

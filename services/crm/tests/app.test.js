@@ -1,0 +1,71 @@
+jest.mock('../src/db', () => ({ query: jest.fn(), withTransaction: jest.fn(), pool: {} }));
+
+const request = require('supertest');
+const jwt = require('jsonwebtoken');
+const db = require('../src/db');
+const { app, segmentOf } = require('../src/app');
+const { handleOrderCreated } = require('../src/events');
+const { onMessage } = require('../src/consumer');
+const { JWT_SECRET } = require('../src/auth');
+
+const token = (sub, role = 'customer') => `Bearer ${jwt.sign({ sub, email: 'x@y.fr', role }, JWT_SECRET)}`;
+const event = { orderId: 10, userId: 42, email: 'alice@example.com', name: 'Alice', total: 120.5, items: [{ quantity: 2 }] };
+
+beforeEach(() => {
+  db.query.mockReset();
+  db.withTransaction.mockReset();
+});
+
+describe('segmentation', () => {
+  test('VIP au-delà de 500 €', () => expect(segmentOf(650, 1)).toBe('VIP'));
+  test('Fidèle à partir de 3 commandes', () => expect(segmentOf(100, 3)).toBe('Fidèle'));
+  test('Nouveau sinon', () => expect(segmentOf(50, 1)).toBe('Nouveau'));
+});
+
+describe('événement order.created', () => {
+  test('crée/met à jour la fiche client pour une nouvelle commande', async () => {
+    const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ order_id: 10 }] }).mockResolvedValueOnce({}) };
+    db.withTransaction.mockImplementation((fn) => fn(client));
+    await expect(handleOrderCreated(event)).resolves.toEqual({ duplicate: false });
+    expect(client.query).toHaveBeenCalledTimes(3);
+    expect(client.query.mock.calls[2][0]).toMatch(/orders_count = orders_count \+ 1/);
+  });
+
+  test('est idempotent : une commande déjà vue ne compte pas deux fois', async () => {
+    const client = { query: jest.fn().mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [] }) };
+    db.withTransaction.mockImplementation((fn) => fn(client));
+    await expect(handleOrderCreated(event)).resolves.toEqual({ duplicate: true });
+    expect(client.query).toHaveBeenCalledTimes(2);
+  });
+
+  test('un message JSON illisible est rejeté sans être remis en file', async () => {
+    const channel = { ack: jest.fn(), nack: jest.fn() };
+    await onMessage(channel, { content: Buffer.from('pas du json') });
+    expect(channel.nack).toHaveBeenCalledWith(expect.anything(), false, false);
+  });
+});
+
+describe('API CRM', () => {
+  test('GET /customers est réservé aux admins', async () => {
+    const res = await request(app).get('/api/crm/customers').set('Authorization', token(42));
+    expect(res.status).toBe(403);
+  });
+
+  test('GET /customers renvoie les fiches avec segment', async () => {
+    db.query.mockResolvedValue({ rows: [{ user_id: 42, email: 'a@b.fr', orders_count: 1, total_spent: '600.00', open_tickets: '1' }] });
+    const res = await request(app).get('/api/crm/customers').set('Authorization', token(1, 'admin'));
+    expect(res.status).toBe(200);
+    expect(res.body[0]).toMatchObject({ userId: 42, totalSpent: 600, segment: 'VIP', openTickets: 1 });
+  });
+
+  test('POST /tickets refuse une commande d\'un autre client', async () => {
+    db.query.mockResolvedValue({ rows: [{ user_id: 99 }] });
+    const res = await request(app).post('/api/crm/tickets').set('Authorization', token(42)).send({ orderId: 10, subject: 'Colis abîmé' });
+    expect(res.status).toBe(403);
+  });
+
+  test('PATCH /tickets/:id valide le statut', async () => {
+    const res = await request(app).patch('/api/crm/tickets/1').set('Authorization', token(1, 'admin')).send({ status: 'NIMPORTE' });
+    expect(res.status).toBe(400);
+  });
+});

@@ -1,0 +1,19 @@
+# API Gateway : un seul point d'entrée http://shop.local, routage par préfixe de chemin
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop-gateway
+  namespace: shop
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: shop.local
+      http:
+        paths:
+          - { path: /api/users,   pathType: Prefix, backend: { service: { name: utilisateurs, port: { number: 3001 } } } }
+          - { path: /api/catalog, pathType: Prefix, backend: { service: { name: catalogue,    port: { number: 3002 } } } }
+          - { path: /api/orders,  pathType: Prefix, backend: { service: { name: commandes,    port: { number: 3003 } } } }
+          - { path: /api/crm,     pathType: Prefix, backend: { service: { name: crm,          port: { number: 3004 } } } }
+          - { path: /,            pathType: Prefix, backend: { service: { name: frontend,     port: { number: 8080 } } } }

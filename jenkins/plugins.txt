@@ -1,0 +1,12 @@
+# Pipeline (Jenkinsfile déclaratif, stages, parallel...)
+workflow-aggregator
+# Récupération du code (checkout scm)
+git
+# Injection des credentials Docker Hub / kubeconfig (withCredentials)
+credentials-binding
+# Vue graphique des stages
+pipeline-stage-view
+# Horodatage des logs
+timestamper
+# Nettoyage de l'espace de travail
+ws-cleanup
