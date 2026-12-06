@@ -1,0 +1,81 @@
+# Valeurs kube-prometheus-stack adaptées à Minikube (ressources réduites)
+# Installation : ./monitoring/install.sh
+
+# Alertmanager non utilisé dans ce projet : désactivé pour économiser la RAM
+alertmanager:
+  enabled: false
+
+# Composants du plan de contrôle non joignables dans Minikube (écoutent sur 127.0.0.1) :
+# désactivés pour éviter des cibles en erreur dans Prometheus
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 30900            # http://<minikube ip>:30900
+  prometheusSpec:
+    # Prendre TOUS les ServiceMonitor / règles du cluster, pas seulement ceux du chart
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    scrapeInterval: 15s
+    retention: 2d
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: "1", memory: 1Gi }
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 2Gi
+
+grafana:
+  adminUser: admin
+  adminPassword: shopcrm        # mot de passe de DÉMO
+  service:
+    type: NodePort
+    nodePort: 30300             # http://<minikube ip>:30300
+  defaultDashboardsTimezone: browser
+  # Grafana 13 initialise sa base au 1er démarrage pendant plusieurs minutes et consomme beaucoup de CPU :
+  # avec 500m il était bridé, puis tué par la liveness probe avant d'avoir fini (redémarrages en boucle).
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 1500m, memory: 768Mi }
+  readinessProbe:
+    httpGet: { path: /api/health, port: 3000 }
+    periodSeconds: 10
+  livenessProbe:
+    httpGet: { path: /api/health, port: 3000 }
+    initialDelaySeconds: 300     # 5 min pour le premier démarrage
+    periodSeconds: 15
+    timeoutSeconds: 30
+    failureThreshold: 10
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard  # toute ConfigMap portant ce label est importée comme dashboard
+      searchNamespace: ALL
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 300m, memory: 256Mi }
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { cpu: 200m, memory: 64Mi }

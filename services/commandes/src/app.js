@@ -14,6 +14,8 @@ const CATALOGUE_URL = process.env.CATALOGUE_URL || 'http://localhost:3002';
 const ordersCreated = new client.Counter({ name: 'shop_orders_created_total', help: 'Commandes créées', registers: [register] });
 const revenue = new client.Counter({ name: 'shop_orders_amount_euros_total', help: 'Montant cumulé des commandes (EUR)', registers: [register] });
 const payments = new client.Counter({ name: 'shop_payments_total', help: 'Paiements simulés', labelNames: ['result'], registers: [register] });
+// Séries initialisées à 0 : sans cela, increase() dans Prometheus ignore le premier paiement de chaque résultat
+['accepted', 'declined'].forEach((result) => payments.inc({ result }, 0));
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const computeTotal = (items) => round2(items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0));

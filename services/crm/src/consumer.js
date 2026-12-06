@@ -13,6 +13,8 @@ const processed = new client.Counter({
   labelNames: ['result'],
   registers: [register],
 });
+// Séries initialisées à 0 : sans cela, increase() dans Prometheus ignore le premier événement de chaque résultat
+['ok', 'duplicate', 'invalid', 'error'].forEach((result) => processed.inc({ result }, 0));
 
 let connection = null;
 let connected = false;

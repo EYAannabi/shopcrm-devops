@@ -82,3 +82,8 @@ describe('API commandes', () => {
     expect(metrics.text).toMatch(/shop_orders_created_total\{[^}]*\} 1/);
   });
 });
+
+test('les compteurs de paiements sont exposés à 0 dès le démarrage', async () => {
+  const res = await request(app).get('/metrics');
+  expect(res.text).toMatch(/shop_payments_total\{result="declined"[^}]*\} 0/);
+});

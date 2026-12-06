@@ -11,6 +11,7 @@ const eventsPublished = new client.Counter({
   labelNames: ['type'],
   registers: [register],
 });
+eventsPublished.inc({ type: 'order.created' }, 0);
 
 function toEvent(order, items) {
   return {

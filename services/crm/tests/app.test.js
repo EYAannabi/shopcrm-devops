@@ -69,3 +69,8 @@ describe('API CRM', () => {
     expect(res.status).toBe(400);
   });
 });
+
+test('les compteurs d\'événements CRM sont exposés à 0 dès le démarrage', async () => {
+  const res = await request(app).get('/metrics');
+  expect(res.text).toMatch(/crm_events_processed_total\{result="ok"[^}]*\} 0/);
+});

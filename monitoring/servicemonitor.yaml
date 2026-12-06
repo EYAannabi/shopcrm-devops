@@ -1,0 +1,18 @@
+# Dit à Prometheus de récupérer /metrics sur les 4 microservices (Services du namespace shop avec tier=backend)
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: shop-services
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: shop
+spec:
+  namespaceSelector:
+    matchNames: [shop]
+  selector:
+    matchLabels:
+      tier: backend
+  endpoints:
+    - port: http               # nom du port dans les Services k8s/2x-*.yaml
+      path: /metrics
+      interval: 15s
