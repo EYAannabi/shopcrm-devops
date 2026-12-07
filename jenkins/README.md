@@ -130,7 +130,8 @@ Démo d'un échec : casser un test (par exemple changer `toBe(60.17)` dans `serv
 | Problème | Solution |
 |---|---|
 | `permission denied ... docker.sock` | Relancer via `./jenkins/start.sh` (il passe le bon groupe `DOCKER_GID` au conteneur) |
-| `dial tcp 192.168.49.2:8443: connect: no route` | Minikube arrêté (`minikube start`), ou Jenkins lancé avant Minikube : `docker network connect minikube jenkins` |
+| `dial tcp 192.168.49.2:8443: connect: no route` | Minikube arrêté : `./scripts/start.sh` |
+| `minikube start` : `Address already in use` | Jenkins a pris l'IP de Minikube (ancienne config sans IP fixe) : `cd jenkins && docker compose up -d` puis `minikube start` |
 | `x509: certificate signed by unknown authority` (kubectl) | Kubeconfig périmé : refaire l'étape 4 |
 | `Cannot use local checkout` / `file:///projects/devops` refusé | L'option `ALLOW_LOCAL_CHECKOUT` est définie dans `jenkins/docker-compose.yml` : relancer `./jenkins/start.sh` |
 | Push Docker Hub `denied` / `unauthorized` | Token sans droit Write, ou mauvais identifiant dans le credential `dockerhub` |

@@ -20,8 +20,12 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - ..:/projects/devops:ro          # dépôt Git du projet (lecture seule)
     networks:
-      - default
-      - minikube                        # pour joindre l'API Kubernetes 192.168.49.2:8443
+      default: {}
+      minikube:                         # pour joindre l'API Kubernetes 192.168.49.2:8443
+        # IP fixe : sinon, si Jenkins démarre avant Minikube (au boot de la VM), Docker lui donne
+        # la première IP libre, 192.168.49.2, celle de Minikube, et "minikube start" échoue
+        # avec "Address already in use".
+        ipv4_address: 192.168.49.10
 
 networks:
   minikube:
