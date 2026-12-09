@@ -72,10 +72,13 @@ pipeline {
       steps {
         withCredentials([usernamePassword(credentialsId: 'dockerhub', usernameVariable: 'DH_USER', passwordVariable: 'DH_PASS')]) {
           sh '''
-            echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+            # Le réseau de la VM est instable : jusqu'à 4 tentatives par commande (pause croissante entre deux essais)
+            retry() { n=1; until "$@"; do [ $n -ge 4 ] && return 1; echo "Échec, nouvelle tentative ($n/3) dans $((n * 10)) s..."; sleep $((n * 10)); n=$((n + 1)); done; }
+            # sh -c : le mot de passe est relu à chaque tentative (stdin ne peut être lu qu'une fois)
+            retry sh -c 'echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin'
             for s in $SERVICES frontend; do
-              docker push "$DH_USER/shop-$s:$TAG"
-              docker push "$DH_USER/shop-$s:latest"
+              retry docker push "$DH_USER/shop-$s:$TAG"
+              retry docker push "$DH_USER/shop-$s:latest"
             done
           '''
         }
