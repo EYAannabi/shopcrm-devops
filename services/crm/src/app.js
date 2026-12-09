@@ -4,15 +4,73 @@ const { isConnected } = require('./consumer');
 const { requireAuth, requireAdmin } = require('./auth');
 const { createApp, finalize, HttpError, asyncHandler } = require('./common');
 const openapi = require('./openapi');
+const { client, register } = require('./metrics');
 
 const TICKET_STATUSES = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
 
 // Segmentation simple des clients
 function segmentOf(totalSpent, ordersCount) {
-  if (totalSpent >= 500) return 'VIP';
-  if (ordersCount >= 3) return 'Fidèle';
+  if (totalSpent >= VIP_SPENT) return 'VIP';
+  if (ordersCount >= LOYAL_ORDERS) return 'Fidèle';
   return 'Nouveau';
 }
+
+// Seuils de segmentation (partagés avec la requête SQL de la métrique crm_customers)
+const VIP_SPENT = 500;
+const LOYAL_ORDERS = 3;
+// Réduction recommandée par segment : appliquée automatiquement par le service commandes
+const DISCOUNTS = {
+  VIP: { percent: 15, code: 'VIP15' },
+  'Fidèle': { percent: 10, code: 'FIDELE10' },
+  Nouveau: { percent: 0, code: null },
+};
+
+function recommendationFor(totalSpent, ordersCount) {
+  const segment = segmentOf(totalSpent, ordersCount);
+  const { percent, code } = DISCOUNTS[segment];
+  let message;
+  if (segment === 'VIP') message = `Client VIP : -${percent} % sur votre prochaine commande (code ${code})`;
+  else if (segment === 'Fidèle') {
+    const missing = (VIP_SPENT - totalSpent).toFixed(2);
+    message = `Merci pour votre fidélité : -${percent} % sur votre prochaine commande (code ${code}). Plus que ${missing} € d'achats pour devenir VIP (-15 %)`;
+  } else {
+    const missing = LOYAL_ORDERS - ordersCount;
+    message = `Encore ${missing} commande${missing > 1 ? 's' : ''} pour devenir client Fidèle et obtenir -10 %`;
+  }
+  return { segment, discountPercent: percent, discountCode: code, message };
+}
+
+// --- Métriques CRM pour Grafana ---
+const recommendationsServed = new client.Counter({
+  name: 'crm_recommendations_total',
+  help: 'Recommandations de réduction calculées, par segment',
+  labelNames: ['segment'],
+  registers: [register],
+});
+Object.keys(DISCOUNTS).forEach((segment) => recommendationsServed.inc({ segment }, 0));
+
+// Jauge calculée à chaque scrape Prometheus : nombre de clients par segment (lu en base)
+// eslint-disable-next-line no-new
+new client.Gauge({
+  name: 'crm_customers',
+  help: 'Nombre de fiches clients par segment',
+  labelNames: ['segment'],
+  registers: [register],
+  async collect() {
+    try {
+      const { rows } = await db.query(
+        `SELECT CASE WHEN total_spent >= $1 THEN 'VIP' WHEN orders_count >= $2 THEN 'Fidèle' ELSE 'Nouveau' END AS segment,
+                COUNT(*)::int AS n
+         FROM customers GROUP BY 1`,
+        [VIP_SPENT, LOYAL_ORDERS],
+      );
+      Object.keys(DISCOUNTS).forEach((segment) => this.set({ segment }, 0));
+      rows.forEach((r) => this.set({ segment: r.segment }, r.n));
+    } catch {
+      // base indisponible : on garde les dernières valeurs
+    }
+  },
+});
 
 const toCustomer = (r) => {
   const totalSpent = Number(r.total_spent);
@@ -23,6 +81,7 @@ const toCustomer = (r) => {
     ordersCount: r.orders_count,
     totalSpent,
     segment: segmentOf(totalSpent, r.orders_count),
+    recommendation: recommendationFor(totalSpent, r.orders_count),
     openTickets: r.open_tickets !== undefined ? Number(r.open_tickets) : undefined,
     firstOrderAt: r.first_order_at,
     lastOrderAt: r.last_order_at,
@@ -47,6 +106,17 @@ const app = createApp({
   extraHealth: () => ({ rabbitmq: isConnected() ? 'up' : 'down' }),
 });
 const router = express.Router();
+
+// ----- Recommandation pour le client connecté -----
+// Appelée par le frontend (bandeau) et par le service commandes au moment de créer une commande
+router.get('/me/recommendation', requireAuth, asyncHandler(async (req, res) => {
+  const { rows } = await db.query('SELECT total_spent, orders_count FROM customers WHERE user_id = $1', [req.user.sub]);
+  const totalSpent = rows[0] ? Number(rows[0].total_spent) : 0;
+  const ordersCount = rows[0] ? rows[0].orders_count : 0;
+  const reco = recommendationFor(totalSpent, ordersCount);
+  recommendationsServed.inc({ segment: reco.segment });
+  res.json({ ordersCount, totalSpent, ...reco });
+}));
 
 // ----- Fiches clients (admin) -----
 router.get('/customers', requireAdmin, asyncHandler(async (req, res) => {
@@ -113,4 +183,4 @@ router.patch('/tickets/:id', requireAdmin, asyncHandler(async (req, res) => {
 app.use('/api/crm', router);
 finalize(app);
 
-module.exports = { app, segmentOf };
+module.exports = { app, segmentOf, recommendationFor };

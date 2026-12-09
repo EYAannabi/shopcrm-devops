@@ -31,6 +31,11 @@ const migrations = [
      unit_price NUMERIC(10,2) NOT NULL,
      quantity INT NOT NULL
    )`,
+  // Réduction de fidélité (recommandée par le CRM) : colonnes ajoutées sans casser les commandes existantes
+  `ALTER TABLE orders
+     ADD COLUMN IF NOT EXISTS subtotal NUMERIC(10,2),
+     ADD COLUMN IF NOT EXISTS discount_percent INT NOT NULL DEFAULT 0,
+     ADD COLUMN IF NOT EXISTS discount_code VARCHAR(32)`,
 ];
 
 start(app, {

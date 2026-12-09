@@ -354,7 +354,7 @@
     {
       "id": 9,
       "type": "row",
-      "title": "Pods (namespace shop)",
+      "title": "CRM : segments et réductions de fidélité",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -366,6 +366,318 @@
     },
     {
       "id": 10,
+      "type": "piechart",
+      "title": "Clients par segment",
+      "description": "Jauge crm_customers (service CRM), recalculée en base à chaque scrape. max car les 2 réplicas lisent la même base. VIP : >= 500 EUR dépensés ; Fidèle : >= 3 commandes ; Nouveau : les autres",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (segment) (crm_customers)",
+          "legendFormat": "{{segment}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VIP"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Fidèle"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Nouveau"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "gray"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "pieType": "donut",
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "values": [
+            "value"
+          ]
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Réductions accordées sur la période",
+      "description": "Commandes ayant reçu -10 % (Fidèle) ou -15 % (VIP), appliqué par le service commandes sur recommandation du CRM",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 15,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "round(sum(increase(shop_discounts_total[$__range])))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Montant des réductions sur la période",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 19,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(shop_discount_amount_euros_total[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyEUR",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Réductions par minute (par code promo)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 11,
+        "y": 15,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (code) (rate(shop_discounts_total[2m])) * 60",
+          "legendFormat": "{{code}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 15,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "Commandes sans réduction (CRM indisponible)",
+      "description": "Dégradation gracieuse : si le CRM ne répond pas, la commande passe quand même, sans réduction",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 19,
+        "y": 15,
+        "w": 5,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "round(sum(increase(shop_crm_unavailable_total[$__range])))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 15,
+      "type": "row",
+      "title": "Pods (namespace shop)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 16,
       "type": "bargauge",
       "title": "Réplicas disponibles par déploiement",
       "description": "",
@@ -375,7 +687,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 15,
+        "y": 24,
         "w": 8,
         "h": 8
       },
@@ -410,7 +722,7 @@
       }
     },
     {
-      "id": 11,
+      "id": 17,
       "type": "timeseries",
       "title": "CPU par pod",
       "description": "",
@@ -420,7 +732,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 15,
+        "y": 24,
         "w": 8,
         "h": 8
       },
@@ -458,7 +770,7 @@
       }
     },
     {
-      "id": 12,
+      "id": 18,
       "type": "timeseries",
       "title": "Mémoire par pod",
       "description": "",
@@ -468,7 +780,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 15,
+        "y": 24,
         "w": 8,
         "h": 8
       },
@@ -506,7 +818,7 @@
       }
     },
     {
-      "id": 13,
+      "id": 19,
       "type": "timeseries",
       "title": "Redémarrages de conteneurs (cumul)",
       "description": "Un pod qui redémarre en boucle apparaît ici (liveness probe, plantage...)",
@@ -516,7 +828,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 32,
         "w": 24,
         "h": 6
       },
@@ -554,20 +866,20 @@
       }
     },
     {
-      "id": 14,
+      "id": 20,
       "type": "row",
       "title": "Trafic HTTP des microservices",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 38,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 15,
+      "id": 21,
       "type": "timeseries",
       "title": "Requêtes par seconde",
       "description": "",
@@ -577,7 +889,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 30,
+        "y": 39,
         "w": 8,
         "h": 8
       },
@@ -615,7 +927,7 @@
       }
     },
     {
-      "id": 16,
+      "id": 22,
       "type": "timeseries",
       "title": "Latence p95",
       "description": "",
@@ -625,7 +937,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 30,
+        "y": 39,
         "w": 8,
         "h": 8
       },
@@ -663,7 +975,7 @@
       }
     },
     {
-      "id": 17,
+      "id": 23,
       "type": "timeseries",
       "title": "Erreurs (4xx / 5xx) par seconde",
       "description": "",
@@ -673,7 +985,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 30,
+        "y": 39,
         "w": 8,
         "h": 8
       },

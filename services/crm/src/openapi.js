@@ -12,6 +12,7 @@ module.exports = {
   security: auth,
   components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
   paths: {
+    '/api/crm/me/recommendation': { get: { summary: 'Recommandation de réduction pour le client connecté (segment, % et code)', responses: { 200: { description: 'Ex. { segment: "Fidèle", discountPercent: 10, discountCode: "FIDELE10", message }' } } } },
     '/api/crm/customers': { get: { summary: 'Lister les fiches clients (admin)', responses: { 200: { description: 'Liste avec segment VIP / Fidèle / Nouveau' } } } },
     '/api/crm/customers/{userId}': { get: { summary: 'Fiche client détaillée (admin)', parameters: idParam('userId'), responses: { 200: { description: 'Fiche + commandes + tickets' } } } },
     '/api/crm/tickets': {

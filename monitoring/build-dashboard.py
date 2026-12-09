@@ -48,29 +48,53 @@ panel("timeseries", "Commandes par minute", [("sum(rate(shop_orders_created_tota
 panel("timeseries", "Paiements par minute", [("sum by (result) (rate(shop_payments_total[2m])) * 60", "{{result}}")],
       12, 6, 12, 8)
 
-# ---- Ligne 2 : état des pods ----
-row("Pods (namespace shop)", 14)
+# ---- Ligne 2 : CRM et fidélité ----
+SEG_COLORS = {"VIP": "purple", "Fidèle": "blue", "Nouveau": "gray"}
+row("CRM : segments et réductions de fidélité", 14)
+panel("piechart", "Clients par segment", [("max by (segment) (crm_customers)", "{{segment}}")], 0, 15, 6, 8,
+      desc="Jauge crm_customers (service CRM), recalculée en base à chaque scrape. max car les 2 réplicas lisent la même base. "
+           "VIP : >= 500 EUR dépensés ; Fidèle : >= 3 commandes ; Nouveau : les autres",
+      extra={"options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "pieType": "donut",
+                         "legend": {"displayMode": "table", "placement": "right", "values": ["value"]}},
+             "fieldConfig": {"defaults": {"unit": "short"}, "overrides": [
+                 {"matcher": {"id": "byName", "options": k},
+                  "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": v}}]} for k, v in SEG_COLORS.items()]}})
+panel("stat", "Réductions accordées sur la période", [("round(sum(increase(shop_discounts_total[$__range])))", "")],
+      6, 15, 5, 4, desc="Commandes ayant reçu -10 % (Fidèle) ou -15 % (VIP), appliqué par le service commandes sur recommandation du CRM",
+      extra={"fieldConfig": {"defaults": {"unit": "short", "color": {"mode": "fixed", "fixedColor": "green"}}}})
+panel("stat", "Montant des réductions sur la période", [("sum(increase(shop_discount_amount_euros_total[$__range]))", "")],
+      6, 19, 5, 4, unit="currencyEUR",
+      extra={"fieldConfig": {"defaults": {"unit": "currencyEUR", "color": {"mode": "fixed", "fixedColor": "green"}}}})
+panel("timeseries", "Réductions par minute (par code promo)", [("sum by (code) (rate(shop_discounts_total[2m])) * 60", "{{code}}")],
+      11, 15, 8, 8)
+panel("stat", "Commandes sans réduction (CRM indisponible)", [("round(sum(increase(shop_crm_unavailable_total[$__range])))", "")],
+      19, 15, 5, 8, desc="Dégradation gracieuse : si le CRM ne répond pas, la commande passe quand même, sans réduction",
+      extra={"fieldConfig": {"defaults": {"unit": "short", "color": {"mode": "thresholds"},
+                                          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": None}, {"color": "orange", "value": 1}]}}}})
+
+# ---- Ligne 3 : état des pods ----
+row("Pods (namespace shop)", 23)
 panel("bargauge", "Réplicas disponibles par déploiement",
-      [(f"kube_deployment_status_replicas_available{{{NS}}}", "{{deployment}}")], 0, 15, 8, 8,
+      [(f"kube_deployment_status_replicas_available{{{NS}}}", "{{deployment}}")], 0, 24, 8, 8,
       extra={"options": {"orientation": "horizontal", "displayMode": "gradient",
                          "reduceOptions": {"calcs": ["lastNotNull"]}},
              "fieldConfig": {"defaults": {"unit": "short", "min": 0, "max": 2}}})
 panel("timeseries", "CPU par pod", [(f'sum by (pod) (rate(container_cpu_usage_seconds_total{{{NS},container!=""}}[2m]))', "{{pod}}")],
-      8, 15, 8, 8, unit="cores")
+      8, 24, 8, 8, unit="cores")
 panel("timeseries", "Mémoire par pod", [(f'sum by (pod) (container_memory_working_set_bytes{{{NS},container!=""}})', "{{pod}}")],
-      16, 15, 8, 8, unit="bytes")
+      16, 24, 8, 8, unit="bytes")
 panel("timeseries", "Redémarrages de conteneurs (cumul)", [(f"sum by (pod) (kube_pod_container_status_restarts_total{{{NS}}})", "{{pod}}")],
-      0, 23, 24, 6, desc="Un pod qui redémarre en boucle apparaît ici (liveness probe, plantage...)")
+      0, 32, 24, 6, desc="Un pod qui redémarre en boucle apparaît ici (liveness probe, plantage...)")
 
-# ---- Ligne 3 : HTTP ----
-row("Trafic HTTP des microservices", 29)
+# ---- Ligne 4 : HTTP ----
+row("Trafic HTTP des microservices", 38)
 panel("timeseries", "Requêtes par seconde", [(f"sum by (service) (rate(http_requests_total{{{NS}}}[2m]))", "{{service}}")],
-      0, 30, 8, 8, unit="reqps")
+      0, 39, 8, 8, unit="reqps")
 panel("timeseries", "Latence p95", [(f"histogram_quantile(0.95, sum by (le, service) (rate(http_request_duration_seconds_bucket{{{NS}}}[5m])))", "{{service}}")],
-      8, 30, 8, 8, unit="s")
+      8, 39, 8, 8, unit="s")
 panel("timeseries", "Erreurs (4xx / 5xx) par seconde",
       [(f'sum by (service, status) (rate(http_requests_total{{{NS},status=~"[45].."}}[2m]))', "{{service}} {{status}}")],
-      16, 30, 8, 8, unit="reqps")
+      16, 39, 8, 8, unit="reqps")
 
 dashboard = {
     "uid": "shopcrm-overview", "title": "ShopCRM : vue d'ensemble", "tags": ["shopcrm"],

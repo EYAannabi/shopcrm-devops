@@ -93,6 +93,15 @@ async function loadCart() {
     return `<li>${i.quantity} × ${esc(p.name)} <span>${euro(p.price * i.quantity)}</span> <button class="link" data-remove="${i.productId}">✕</button></li>`;
   }).join('') : '<li class="hint">Panier vide</li>';
   $('#cart-total').textContent = euro(total);
+  // Recommandation du CRM : réduction de fidélité appliquée automatiquement à la commande
+  try {
+    const reco = await api('/api/crm/me/recommendation');
+    const box = $('#loyalty');
+    box.classList.remove('hidden');
+    box.classList.toggle('active', reco.discountPercent > 0);
+    box.innerHTML = `<span class="badge seg-${esc(reco.segment)}">${esc(reco.segment)}</span> ${esc(reco.message)}`
+      + (reco.discountPercent > 0 && total > 0 ? `<br>Total après réduction : <strong>${euro(total * (1 - reco.discountPercent / 100))}</strong>` : '');
+  } catch { $('#loyalty').classList.add('hidden'); }
 }
 
 $('#products').addEventListener('click', async (e) => {
@@ -114,7 +123,8 @@ $('#cart').addEventListener('click', async (e) => {
 $('#checkout').onclick = async () => {
   try {
     const order = await api('/api/orders', { method: 'POST' });
-    toast(`Commande #${order.id} créée (${euro(order.total)}). Il reste à la payer.`);
+    const promo = order.discountPercent ? ` avec -${order.discountPercent} % (${order.discountCode})` : '';
+    toast(`Commande #${order.id} créée${promo} : ${euro(order.total)}. Il reste à la payer.`);
     loadProducts();
     loadCart();
     showView('orders');
@@ -142,7 +152,7 @@ async function loadOrders() {
     <tr>
       <td>${o.id}</td><td>${date(o.createdAt)}</td>
       <td>${o.items.map((i) => `${i.quantity} × ${esc(i.name)}`).join('<br>')}</td>
-      <td>${euro(o.total)}</td>
+      <td>${o.discountPercent ? `<s>${euro(o.subtotal)}</s> ${euro(o.total)}<br><small class="promo">-${o.discountPercent} % ${esc(o.discountCode || '')}</small>` : euro(o.total)}</td>
       <td><span class="status ${o.status}">${o.status}</span></td>
       <td>
         ${o.status !== 'PAID' ? `<button data-pay="${o.id}">Payer</button>` : ''}
@@ -182,8 +192,9 @@ async function loadCrm() {
       <tr>
         <td>${esc(c.name)}</td><td>${esc(c.email)}</td><td>${c.ordersCount}</td><td>${euro(c.totalSpent)}</td>
         <td><span class="badge seg-${esc(c.segment)}">${esc(c.segment)}</span></td>
+        <td>${c.recommendation && c.recommendation.discountPercent ? `-${c.recommendation.discountPercent} % (${esc(c.recommendation.discountCode)})` : '—'}</td>
         <td>${c.openTickets}</td><td>${date(c.lastOrderAt)}</td>
-      </tr>`).join('') || '<tr><td colspan="7" class="hint">Aucun client : passez une commande pour alimenter le CRM</td></tr>';
+      </tr>`).join('') || '<tr><td colspan="8" class="hint">Aucun client : passez une commande pour alimenter le CRM</td></tr>';
     const statuses = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
     $('#tickets').innerHTML = tickets.map((t) => `
       <tr>

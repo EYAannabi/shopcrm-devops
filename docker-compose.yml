@@ -71,6 +71,7 @@ services:
       <<: *service-env
       PORT: "3003"
       CATALOGUE_URL: http://catalogue:3002
+      CRM_URL: http://crm:3004
     ports: ["3003:3003"]
 
   crm:

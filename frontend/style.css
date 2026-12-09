@@ -39,3 +39,8 @@ td button { margin: 0 .2rem .2rem 0; }
 #toast.error { background: #dc2626; }
 footer { text-align: center; padding: 2rem; color: #6b7280; font-size: .9rem; }
 [hidden] { display: none !important; }
+/* Bandeau de recommandation fidélité (CRM) */
+.loyalty { margin: .6rem 0 0; padding: .6rem .75rem; border-radius: 8px; background: #f3f4f6; font-size: .88rem; line-height: 1.5; }
+.loyalty.active { background: #ecfdf5; border: 1px solid #a7f3d0; }
+.loyalty.hidden { display: none; }
+.promo { color: #047857; font-weight: 700; }

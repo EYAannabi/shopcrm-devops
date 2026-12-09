@@ -3,7 +3,7 @@ jest.mock('../src/db', () => ({ query: jest.fn(), withTransaction: jest.fn(), po
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const db = require('../src/db');
-const { app, segmentOf } = require('../src/app');
+const { app, segmentOf, recommendationFor } = require('../src/app');
 const { handleOrderCreated } = require('../src/events');
 const { onMessage } = require('../src/consumer');
 const { JWT_SECRET } = require('../src/auth');
@@ -73,4 +73,34 @@ describe('API CRM', () => {
 test('les compteurs d\'événements CRM sont exposés à 0 dès le démarrage', async () => {
   const res = await request(app).get('/metrics');
   expect(res.text).toMatch(/crm_events_processed_total\{result="ok"[^}]*\} 0/);
+});
+
+describe('recommandation de réduction', () => {
+  test('Nouveau : pas de réduction, indique les commandes manquantes', () => {
+    expect(recommendationFor(80, 1)).toMatchObject({ segment: 'Nouveau', discountPercent: 0, discountCode: null });
+    expect(recommendationFor(80, 1).message).toMatch(/Encore 2 commandes/);
+  });
+  test('Fidèle : -10 % avec le code FIDELE10', () => {
+    expect(recommendationFor(150, 3)).toMatchObject({ segment: 'Fidèle', discountPercent: 10, discountCode: 'FIDELE10' });
+  });
+  test('VIP : -15 % avec le code VIP15', () => {
+    expect(recommendationFor(720, 2)).toMatchObject({ segment: 'VIP', discountPercent: 15, discountCode: 'VIP15' });
+  });
+  test('GET /me/recommendation renvoie la recommandation du client connecté', async () => {
+    db.query.mockResolvedValue({ rows: [{ total_spent: '210.00', orders_count: 4 }] });
+    const res = await request(app).get('/api/crm/me/recommendation').set('Authorization', token(42));
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ ordersCount: 4, segment: 'Fidèle', discountPercent: 10 });
+  });
+  test('GET /me/recommendation : client inconnu du CRM = Nouveau', async () => {
+    db.query.mockResolvedValue({ rows: [] });
+    const res = await request(app).get('/api/crm/me/recommendation').set('Authorization', token(7));
+    expect(res.body).toMatchObject({ ordersCount: 0, segment: 'Nouveau', discountPercent: 0 });
+  });
+  test('la jauge crm_customers expose le nombre de clients par segment', async () => {
+    db.query.mockResolvedValue({ rows: [{ segment: 'Fidèle', n: 4 }, { segment: 'VIP', n: 1 }] });
+    const res = await request(app).get('/metrics');
+    expect(res.text).toMatch(/crm_customers\{segment="Fidèle"[^}]*\} 4/);
+    expect(res.text).toMatch(/crm_customers\{segment="Nouveau"[^}]*\} 0/);
+  });
 });

@@ -26,7 +26,7 @@ module.exports = {
     },
     '/api/orders': {
       get: { summary: 'Mes commandes (admin : ?all=true)', parameters: [{ name: 'all', in: 'query', schema: { type: 'boolean' } }], responses: { 200: { description: 'Liste' } } },
-      post: { summary: 'Créer une commande à partir du panier', responses: { 201: { description: 'Créée (statut PENDING)' }, 400: { description: 'Panier vide' }, 409: { description: 'Stock insuffisant' } } },
+      post: { summary: 'Créer une commande à partir du panier (réduction de fidélité du CRM appliquée automatiquement : Fidèle -10 %, VIP -15 %)', responses: { 201: { description: 'Créée (statut PENDING) avec subtotal, discountPercent, discountCode, total' }, 400: { description: 'Panier vide' }, 409: { description: 'Stock insuffisant' } } },
     },
     '/api/orders/{id}': { get: { summary: 'Détail commande', parameters: idParam, responses: { 200: { description: 'Commande' } } } },
     '/api/orders/{id}/pay': {

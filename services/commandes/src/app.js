@@ -9,6 +9,7 @@ const { createApp, finalize, HttpError, asyncHandler } = require('./common');
 const openapi = require('./openapi');
 
 const CATALOGUE_URL = process.env.CATALOGUE_URL || 'http://localhost:3002';
+const CRM_URL = process.env.CRM_URL || 'http://localhost:3004';
 
 // --- Métriques métier (utilisées dans le dashboard Grafana) ---
 const ordersCreated = new client.Counter({ name: 'shop_orders_created_total', help: 'Commandes créées', registers: [register] });
@@ -16,9 +17,39 @@ const revenue = new client.Counter({ name: 'shop_orders_amount_euros_total', hel
 const payments = new client.Counter({ name: 'shop_payments_total', help: 'Paiements simulés', labelNames: ['result'], registers: [register] });
 // Séries initialisées à 0 : sans cela, increase() dans Prometheus ignore le premier paiement de chaque résultat
 ['accepted', 'declined'].forEach((result) => payments.inc({ result }, 0));
+const discounts = new client.Counter({ name: 'shop_discounts_total', help: 'Commandes ayant reçu une réduction de fidélité', labelNames: ['code'], registers: [register] });
+['FIDELE10', 'VIP15'].forEach((code) => discounts.inc({ code }, 0));
+const discountAmount = new client.Counter({ name: 'shop_discount_amount_euros_total', help: 'Montant cumulé des réductions accordées (EUR)', registers: [register] });
+const crmFallbacks = new client.Counter({ name: 'shop_crm_unavailable_total', help: 'Commandes créées sans réduction car le CRM ne répondait pas', registers: [register] });
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const computeTotal = (items) => round2(items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0));
+
+// Applique un pourcentage de réduction : renvoie le sous-total, le montant de la remise et le total à payer
+function applyDiscount(subtotal, percent) {
+  const discount = round2((subtotal * percent) / 100);
+  return { subtotal, discount, total: round2(subtotal - discount) };
+}
+
+// Demande au CRM la réduction de fidélité du client (segment Fidèle -10 %, VIP -15 %).
+// Dégradation gracieuse : si le CRM est lent ou en panne, la commande passe quand même, sans réduction.
+async function fetchLoyaltyDiscount(authorization) {
+  try {
+    const r = await fetch(`${CRM_URL}/api/crm/me/recommendation`, {
+      headers: { Authorization: authorization },
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const body = await r.json();
+    const percent = Number(body.discountPercent);
+    if (!Number.isInteger(percent) || percent <= 0 || percent > 50) return { percent: 0, code: null };
+    return { percent, code: body.discountCode || null };
+  } catch (err) {
+    crmFallbacks.inc();
+    console.warn('[commandes] CRM indisponible, commande sans réduction :', err.message);
+    return { percent: 0, code: null };
+  }
+}
 
 // Paiement simulé : carte de 12 à 19 chiffres ; une carte finissant par 0000 est refusée
 function simulatePayment(cardNumber) {
@@ -32,6 +63,9 @@ const toOrder = (o, items = []) => ({
   id: o.id,
   userId: o.user_id,
   userEmail: o.user_email,
+  subtotal: Number(o.subtotal ?? o.total),
+  discountPercent: o.discount_percent || 0,
+  discountCode: o.discount_code || null,
   total: Number(o.total),
   status: o.status,
   paymentRef: o.payment_ref,
@@ -99,13 +133,16 @@ router.post('/', asyncHandler(async (req, res) => {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new HttpError(response.status === 409 ? 409 : 502, body.error || 'Réservation du stock impossible');
   const items = body.items;
-  const total = computeTotal(items);
+  // 2) Réduction de fidélité recommandée par le CRM
+  const loyalty = await fetchLoyaltyDiscount(req.headers.authorization);
+  const { subtotal, discount, total } = applyDiscount(computeTotal(items), loyalty.percent);
 
-  // 2) Enregistrement de la commande + vidage du panier (transaction)
+  // 3) Enregistrement de la commande + vidage du panier (transaction)
   const order = await db.withTransaction(async (c) => {
     const { rows } = await c.query(
-      'INSERT INTO orders (user_id, user_email, user_name, total) VALUES ($1, $2, $3, $4) RETURNING *',
-      [req.user.sub, req.user.email, req.user.name || null, total],
+      `INSERT INTO orders (user_id, user_email, user_name, subtotal, discount_percent, discount_code, total)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [req.user.sub, req.user.email, req.user.name || null, subtotal, loyalty.percent, loyalty.code, total],
     );
     const { rows: saved } = await c.query(
       `INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity)
@@ -118,7 +155,11 @@ router.post('/', asyncHandler(async (req, res) => {
 
   ordersCreated.inc();
   revenue.inc(total);
-  // 3) Publication de order.created (asynchrone, via l'outbox)
+  if (loyalty.percent > 0) {
+    discounts.inc({ code: loyalty.code || `${loyalty.percent}%` });
+    discountAmount.inc(discount);
+  }
+  // 4) Publication de order.created (asynchrone, via l'outbox)
   flushOutbox();
   res.status(201).json(order);
 }));
@@ -159,4 +200,4 @@ router.post('/:id/pay', asyncHandler(async (req, res) => {
 app.use('/api/orders', router);
 finalize(app);
 
-module.exports = { app, computeTotal, simulatePayment };
+module.exports = { app, computeTotal, simulatePayment, applyDiscount };

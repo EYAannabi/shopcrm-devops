@@ -10,4 +10,5 @@ data:
   DB_PORT: "5432"
   DB_NAME: "shop"
   CATALOGUE_URL: "http://catalogue:3002"
+  CRM_URL: "http://crm:3004"
   JWT_EXPIRES_IN: "8h"
