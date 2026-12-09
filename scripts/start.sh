@@ -25,12 +25,24 @@ docker network connect minikube jenkins 2>/dev/null || true   # au cas où Jenki
 for _ in $(seq 1 40); do curl -s -o /dev/null localhost:8090/login && break; sleep 3; done
 curl -s -o /dev/null localhost:8090/login && ok "Jenkins répond" || ko "Jenkins ne répond pas : docker logs jenkins"
 
+echo "==> Relais pour la machine hôte"
+docker ps --format '{{.Names}}' | grep -qx shop-relais || (cd access && docker compose up -d >/dev/null 2>&1)
+docker ps --format '{{.Names}}' | grep -qx shop-relais && ok "relais actif (ports 8081, 3000, 9091)" || ko "relais arrêté : cd access && docker compose up -d"
+
 echo "==> Test de bout en bout"
 ./scripts/smoke-test.sh http://shop.local >/dev/null 2>&1 && ok "scénario complet OK sur http://shop.local" || ko "scénario en échec : ./scripts/smoke-test.sh http://shop.local"
 
 IP=$(minikube ip)
+VM=$(ip -4 -o addr show scope global | awk '$2 !~ /^(docker|br-|veth|cni|flannel|ogstun)/ {split($4,a,"/"); print a[1]; exit}')
 cat <<TXT
 
+Depuis TA MACHINE (navigateur Windows/Mac) :
+  Boutique    : http://$VM:8081
+  Jenkins     : http://$VM:8090
+  Grafana     : http://$VM:3000/d/shopcrm-overview   (admin / shopcrm)
+  Prometheus  : http://$VM:9091
+
+Depuis la VM :
 Boutique    : http://shop.local                 (admin : admin@shop.local / admin123)
 Jenkins     : http://localhost:8090             (admin / mot de passe dans ~/.jenkins-admin-password)
 Grafana     : http://$IP:30300/d/shopcrm-overview   (admin / shopcrm)

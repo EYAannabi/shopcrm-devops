@@ -1,0 +1,18 @@
+# Accès depuis la machine hôte : ./access/ (voir README, section « Accès depuis la machine hôte »)
+name: access
+services:
+  relais:
+    image: nginx:1.27-alpine
+    container_name: shop-relais
+    restart: unless-stopped
+    volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    ports:
+      - "8081:8081"   # boutique (le port 80 de la VM est capté par k3s/Traefik)
+      - "3000:3000"   # Grafana
+      - "9091:9091"   # Prometheus (9090 est déjà pris sur la VM)
+    networks:
+      minikube:
+        ipv4_address: 192.168.49.11   # IP fixe, pour ne jamais prendre celle de Minikube au démarrage
+networks:
+  minikube:
+    external: true

@@ -23,10 +23,11 @@ déployée sur **Kubernetes (Minikube)**, livrée par un pipeline **Jenkins** et
 7. [CI/CD avec Jenkins](#7-cicd-avec-jenkins)
 8. [Monitoring Prometheus / Grafana](#8-monitoring-prometheus--grafana)
 9. [Tests](#9-tests)
-10. [Après un redémarrage de la VM](#10-après-un-redémarrage-de-la-vm)
-11. [Scénario de démo (10 minutes)](#11-scénario-de-démo-10-minutes)
-12. [Choix techniques](#12-choix-techniques)
-13. [Dépannage](#13-dépannage)
+10. [Accès depuis la machine hôte](#10-accès-depuis-la-machine-hôte)
+11. [Après un redémarrage de la VM](#11-après-un-redémarrage-de-la-vm)
+12. [Scénario de démo (10 minutes)](#12-scénario-de-démo-10-minutes)
+13. [Choix techniques](#13-choix-techniques)
+14. [Dépannage](#14-dépannage)
 
 ---
 
@@ -337,7 +338,27 @@ Détails : **[monitoring/README.md](monitoring/README.md)**.
 
 ---
 
-## 10. Après un redémarrage de la VM
+## 10. Accès depuis la machine hôte
+
+`192.168.49.2` (Minikube) n'existe qu'**à l'intérieur de la VM**. Pour ouvrir l'application depuis le
+navigateur de la machine physique, un relais Nginx (`access/`, conteneur `shop-relais`) publie les ports sur
+l'adresse de la VM (`ip -4 addr show ens33`, par exemple `192.168.140.129`) :
+
+| Depuis la machine hôte | Relayé vers |
+|---|---|
+| `http://<IP-VM>:8081` | Boutique (Ingress, nom `shop.local` envoyé par le relais) |
+| `http://<IP-VM>:3000` | Grafana (NodePort 30300) |
+| `http://<IP-VM>:9091` | Prometheus (NodePort 30900) |
+| `http://<IP-VM>:8090` | Jenkins (port publié directement par son conteneur) |
+
+```bash
+cd access && docker compose up -d     # déjà lancé par ./scripts/start.sh, redémarre seul ensuite
+```
+
+Le port 80 de la VM n'est pas utilisé, car il est capté par Traefik, l'Ingress de k3s également installé sur la VM.
+Rien n'est à configurer sur la machine hôte.
+
+## 11. Après un redémarrage de la VM
 
 Docker et Jenkins redémarrent seuls. **Minikube non** : c'est un outil de développement, qui démarre à la
 demande. Une seule commande suffit :
@@ -351,7 +372,7 @@ affiche toutes les adresses. Les données (PostgreSQL, Prometheus) sont conserv�
 
 ---
 
-## 11. Scénario de démo (10 minutes)
+## 12. Scénario de démo (10 minutes)
 
 ### Avant de passer (5 minutes avant)
 
@@ -395,7 +416,7 @@ Onglets à ouvrir à l'avance :
 
 ---
 
-## 12. Choix techniques
+## 13. Choix techniques
 
 | Choix | Pourquoi |
 |---|---|
@@ -412,7 +433,7 @@ Onglets à ouvrir à l'avance :
 
 ---
 
-## 13. Dépannage
+## 14. Dépannage
 
 | Symptôme | Solution |
 |---|---|
