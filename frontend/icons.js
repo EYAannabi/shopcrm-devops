@@ -92,7 +92,8 @@ function productKind(p) {
   return 'generic';
 }
 
-function productArt(p, cls = '') {
+// Illustration SVG (produits sans photo, par exemple ajoutés par l'admin)
+function productIllustration(p, cls = '') {
   const kind = productKind(p);
   const [a, b] = PRODUCT_THEMES[kind];
   const id = `g${p.id}${cls.replace(/\W/g, '')}`;
@@ -106,4 +107,23 @@ function productArt(p, cls = '') {
     <circle cx="170" cy="20" r="46" fill="#fff" fill-opacity=".08"/><circle cx="20" cy="130" r="40" fill="#fff" fill-opacity=".08"/>
     ${ART[kind]()}
   </svg>`;
+}
+
+// ---------- Photos réelles des produits ----------
+// Photos sous licence libre (Wikimedia Commons / Flickr), redimensionnées sans recadrage.
+// Les crédits sont obligatoires (licences CC BY / BY-SA / BY-ND) : affichés via le lien « Crédits photos » du pied de page.
+const PHOTO_CREDITS = {
+  keyboard: { title: 'Logitech G910', author: 'Sinchen.Lin', license: 'CC BY 2.0', url: 'https://commons.wikimedia.org/wiki/File:Logitech-g910_(16093947623).jpg' },
+  mouse: { title: 'A wireless computer mouse', author: 'Pixloom', license: 'CC BY-SA 4.0', url: 'https://commons.wikimedia.org/wiki/File:A_wireless_computer_mouse.jpg' },
+  monitor: { title: 'LG Gaming Monitor 27inch', author: 'TheBetterDay', license: 'CC BY-ND 2.0', url: 'https://www.flickr.com/photos/94977883@N08/49107794656' },
+  headphones: { title: 'Bose QuietComfort 25', author: 'Florian Fuchs', license: 'CC BY-SA 3.0', url: 'https://commons.wikimedia.org/wiki/File:Bose_QuietComfort_25_Acoustic_Noise_Cancelling_Headphones_with_Carry_Case.jpg' },
+  speaker: { title: 'JBL Flip 3 bluetooth speaker', author: 'Trougnouf', license: 'CC BY 4.0', url: 'https://commons.wikimedia.org/wiki/File:JBL_Flip_3_bluetooth_speaker_(DSCF2653).jpg' },
+  backpack: { title: 'Golla Tulip Gray laptop backpack', author: 'Miia Sample', license: 'CC BY-SA 2.0', url: 'https://www.flickr.com/photos/78835633@N00/2416650578' },
+};
+
+// Photo réelle si on en a une pour ce type de produit, sinon illustration SVG
+function productArt(p, cls = '') {
+  const kind = productKind(p);
+  if (!PHOTO_CREDITS[kind]) return productIllustration(p, cls);
+  return `<img class="product-art product-photo ${cls}" src="img/products/${kind}.jpg" alt="${esc(p.name)}">`;
 }

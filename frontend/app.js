@@ -514,6 +514,15 @@ $('#register-form').onsubmit = async (e) => {
   } catch (err) { toast(err.message, 'error'); }
 };
 
+// Crédits des photos (licences Creative Commons : attribution obligatoire)
+$('#photo-credits').onclick = (e) => {
+  e.preventDefault();
+  modal(`${icon('sparkles')} Crédits photos`, `<ul class="credits">${Object.entries(PHOTO_CREDITS).map(([kind, c]) => `
+    <li><img src="img/products/${kind}.jpg" alt=""><div><strong>${esc(c.title)}</strong>
+      <small>${esc(c.author)} · ${esc(c.license)} · <a href="${esc(c.url)}" target="_blank" rel="noopener">source</a></small></div></li>`).join('')}</ul>
+    <p class="hint">Photos sous licence libre, redimensionnées sans recadrage.</p>`, 'Fermer');
+};
+
 document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => showView(b.dataset.view); });
 hydrateIcons();
 render().then(() => { const v = location.hash.slice(1); if (v && v !== 'shop') showView(v); });
