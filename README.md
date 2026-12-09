@@ -142,7 +142,7 @@ Un compte administrateur de démo est créé au démarrage : `admin@shop.local` 
 | GET | `/api/orders/cart` | Voir son panier |
 | POST | `/api/orders/cart/items` | Ajouter un produit `{productId, quantity}` |
 | DELETE | `/api/orders/cart/items/:productId` | Retirer un produit |
-| POST | `/api/orders` | Créer la commande à partir du panier, puis publier `order.created` |
+| POST | `/api/orders` | Créer la commande à partir du panier, appliquer la **réduction de fidélité** recommandée par le CRM, puis publier `order.created` |
 | GET | `/api/orders` | Mes commandes (admin : `?all=true`) |
 | POST | `/api/orders/:id/pay` | Paiement simulé : `4242 4242 4242 4242` est acceptée, une carte finissant par `0000` est refusée |
 
@@ -153,12 +153,28 @@ Toutes les routes exigent un JWT.
 | Méthode | Route | Accès | Description |
 |---|---|---|---|
 | GET | `/api/crm/customers` | admin | Fiches clients : nombre de commandes, chiffre d'affaires, segment **VIP** (≥ 500 €), **Fidèle** (≥ 3 commandes) ou **Nouveau** |
-| GET | `/api/crm/customers/:userId` | admin | Fiche détaillée : commandes et tickets |
+| GET | `/api/crm/customers/:userId` | admin | Fiche détaillée : commandes, tickets et réduction recommandée |
+| GET | `/api/crm/me/recommendation` | connecté | Recommandation pour le client connecté : segment, réduction (**Fidèle -10 %** code `FIDELE10`, **VIP -15 %** code `VIP15`) et message |
 | GET | `/api/crm/tickets` | connecté | Tickets SAV (admin : tous ; client : les siens) |
 | POST | `/api/crm/tickets` | connecté | Ouvrir un ticket sur une de **ses** commandes |
 | PATCH | `/api/crm/tickets/:id` | admin | Statut : `OPEN`, `IN_PROGRESS`, `RESOLVED` ou `CLOSED` |
 
 Les fiches clients sont alimentées **uniquement** par l'événement `order.created` reçu de RabbitMQ.
+
+#### Recommandation : réduction de fidélité
+
+1. Le CRM calcule le segment du client à partir de ses commandes (reçues par RabbitMQ).
+2. À chaque nouvelle commande, le service `commandes` demande au CRM la réduction du client (`GET /api/crm/me/recommendation`, timeout de 2 s).
+3. La réduction est appliquée et enregistrée sur la commande (`subtotal`, `discountPercent`, `discountCode`, `total`).
+4. **Dégradation gracieuse** : si le CRM ne répond pas, la commande passe quand même, sans réduction (compteur `shop_crm_unavailable_total`).
+
+| Segment | Règle | Réduction |
+|---|---|---|
+| Nouveau | moins de 3 commandes | aucune (le bandeau indique combien de commandes il reste) |
+| Fidèle | 3 commandes ou plus | -10 % (`FIDELE10`) |
+| VIP | 500 € dépensés ou plus | -15 % (`VIP15`) |
+
+Test de bout en bout : `./scripts/test-fidelite.sh` (un nouveau client passe 4 commandes ; la 4e reçoit -10 %).
 
 ### frontend
 
@@ -191,7 +207,8 @@ produits, gérer son panier, commander, payer et ouvrir un ticket. Pour un admin
     ├── k8s-deploy.sh       build + chargement dans Minikube + déploiement
     ├── test-all.sh         tests Jest des 4 services (dans Docker)
     ├── smoke-test.sh       scénario de bout en bout via la gateway
-    └── generate-traffic.sh trafic de démo pour animer Grafana
+    ├── generate-traffic.sh trafic de démo pour animer Grafana
+    └── test-fidelite.sh    démonstration de la réduction de fidélité (CRM -> commandes)
 ```
 
 ---
@@ -309,13 +326,15 @@ Configuration détaillée, pas à pas dans l'interface, et dépannage : **[jenki
 
 (`192.168.49.2` est l'adresse donnée par `minikube ip`.)
 
-Le dashboard **« ShopCRM : vue d'ensemble »** contient 14 panneaux :
+Le dashboard **« ShopCRM : vue d'ensemble »** contient 19 panneaux :
 - **activité** : commandes, chiffre d'affaires, paiements refusés, clients mis à jour par le CRM, commandes et paiements par minute ;
+- **CRM** : clients par segment (VIP, Fidèle, Nouveau), réductions accordées et leur montant, réductions par code, commandes passées sans réduction car le CRM était indisponible ;
 - **pods** : réplicas disponibles, CPU, mémoire, redémarrages ;
 - **HTTP** : requêtes par seconde, latence p95, erreurs 4xx/5xx.
 
 Métriques métier exposées : `shop_orders_created_total`, `shop_orders_amount_euros_total`,
-`shop_payments_total{result}`, `shop_events_published_total`, `crm_events_processed_total{result}`.
+`shop_payments_total{result}`, `shop_events_published_total`, `crm_events_processed_total{result}`,
+`crm_customers{segment}`, `shop_discounts_total{code}`, `shop_discount_amount_euros_total`, `shop_crm_unavailable_total`.
 
 Pour animer les graphiques : `./scripts/generate-traffic.sh 30`.
 Détails : **[monitoring/README.md](monitoring/README.md)**.
@@ -406,6 +425,7 @@ Onglets à ouvrir à l'avance :
 
 | Question | Réponse |
 |---|---|
+| Comment fonctionne la réduction de fidélité ? | Le CRM connaît l'historique du client grâce aux événements. Le service commandes lui demande la réduction au moment de commander (appel HTTP synchrone avec un timeout de 2 s). Si le CRM est en panne, la commande passe sans réduction : on préfère perdre une remise que perdre une vente. |
 | Pourquoi une seule base ? | Pour garder un périmètre simple, avec **un schéma par service** et aucune lecture croisée. Chaque service pourrait passer sur sa propre base sans changer de code, seulement la configuration. |
 | Que se passe-t-il si RabbitMQ tombe ? | Les commandes continuent d'être acceptées. Grâce au **pattern outbox**, l'événement est marqué non publié et renvoyé dès que RabbitMQ revient. Le CRM est idempotent, donc il n'y a pas de doublon. Ce cas a été testé. |
 | Et si PostgreSQL redémarre ? | Les services perdent leurs connexions puis se reconnectent, sans planter. La readiness probe retire le pod du trafic le temps nécessaire. La liveness probe (`/health/live`) ne dépend pas de la base, pour éviter des redémarrages en cascade. |
