@@ -43,19 +43,24 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/rabbitmq
+          # Démarrage d'Erlang lent sur une petite VM : jusqu'à 5 min avant que la liveness s'applique
+          startupProbe:
+            exec: { command: ["rabbitmq-diagnostics", "-q", "ping"] }
+            periodSeconds: 10
+            timeoutSeconds: 20
+            failureThreshold: 30
           readinessProbe:
             exec: { command: ["rabbitmq-diagnostics", "-q", "ping"] }
-            initialDelaySeconds: 10
             periodSeconds: 10
-            timeoutSeconds: 10
+            timeoutSeconds: 20
           livenessProbe:
-            exec: { command: ["rabbitmq-diagnostics", "-q", "status"] }
-            initialDelaySeconds: 60
+            exec: { command: ["rabbitmq-diagnostics", "-q", "ping"] }
             periodSeconds: 30
-            timeoutSeconds: 15
+            timeoutSeconds: 20
+            failureThreshold: 5
           resources:
             requests: { cpu: 100m, memory: 256Mi }
-            limits: { cpu: 500m, memory: 768Mi }
+            limits: { cpu: 1000m, memory: 768Mi }
   volumeClaimTemplates:
     - metadata:
         name: data
