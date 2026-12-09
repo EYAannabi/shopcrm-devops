@@ -208,7 +208,8 @@ produits, gérer son panier, commander, payer et ouvrir un ticket. Pour un admin
     ├── test-all.sh         tests Jest des 4 services (dans Docker)
     ├── smoke-test.sh       scénario de bout en bout via la gateway
     ├── generate-traffic.sh trafic de démo pour animer Grafana
-    └── test-fidelite.sh    démonstration de la réduction de fidélité (CRM -> commandes)
+    ├── test-fidelite.sh    démonstration de la réduction de fidélité (CRM -> commandes)
+    └── prepare-demo.sh     avant la démo : compte « Jury » à 2 commandes + trafic Grafana
 ```
 
 ---
@@ -393,6 +394,9 @@ affiche toutes les adresses. Les données (PostgreSQL, Prometheus) sont conserv�
 
 ## 12. Scénario de démo (10 minutes)
 
+> **Guide complet et à jour (15 min, avec fidélité, panne du CRM et plan B) : [DEMO.md](DEMO.md).**
+> Préparation : `./scripts/start.sh` puis `./scripts/prepare-demo.sh`.
+
 ### Avant de passer (5 minutes avant)
 
 ```bash
@@ -414,9 +418,9 @@ Onglets à ouvrir à l'avance :
 | **1:30 – 3:30** | **La boutique** (http://shop.local) : s'inscrire, ajouter 2 produits au panier, commander, payer avec `4242 4242 4242 4242`, puis ouvrir un ticket SAV | « La commande appelle le catalogue pour réserver le stock, puis publie l'événement `order.created`. » |
 | **3:30 – 4:30** | Se reconnecter en **admin** (`admin@shop.local` / `admin123`), onglet **CRM** : le nouveau client est apparu, avec son segment ; passer le ticket à `RESOLVED` | « Le CRM n'a jamais appelé le service commandes : il a réagi à l'événement. Le traitement est idempotent, un message reçu deux fois ne compte qu'une fois. » |
 | **4:30 – 6:00** | **Kubernetes** dans le terminal : `kubectl -n shop get pods`, puis `kubectl -n shop delete pod -l app=catalogue` et `kubectl -n shop get pods -w` | « 2 réplicas par service, des probes sur `/health`, des limites CPU/RAM. Je supprime les pods : Kubernetes les recrée tout seul, et la boutique reste accessible. » |
-| **6:00 – 8:00** | **Jenkins** : modifier le titre (`sed -i 's/🛒 ShopCRM/🛒 ShopCRM v2/' frontend/index.html && git commit -am "Titre v2"`), puis montrer le build qui démarre seul et les 6 stages dans *Stage View* | « À chaque commit : tests, build des images taguées avec le hash du commit, push sur Docker Hub, déploiement progressif sans coupure, et test de bout en bout. » Pendant le build, montrer le `Jenkinsfile`. |
+| **6:00 – 8:00** | **Jenkins** : modifier le titre (`sed -i 's#<h1>ShopCRM v2</h1>#<h1>ShopCRM v3</h1>#' frontend/index.html && git commit -am "Titre v3"`), puis montrer le build qui démarre seul et les 6 stages dans *Stage View* | « À chaque commit : tests, build des images taguées avec le hash du commit, push sur Docker Hub, déploiement progressif sans coupure, et test de bout en bout. » Pendant le build, montrer le `Jenkinsfile`. |
 | **8:00 – 9:30** | **Grafana** : lancer `./scripts/generate-traffic.sh 30`, puis montrer les commandes par minute, les paiements refusés, CPU et mémoire par pod, les réplicas | « Prometheus collecte `/metrics` sur les 8 pods via un ServiceMonitor. Les compteurs métier comme les commandes ou les refus sont exposés par le code avec prom-client. » |
-| **9:30 – 10:00** | Recharger http://shop.local : le titre affiche « v2 ». Puis conclure | « Du commit à la production en environ 2 minutes, testé et surveillé. » |
+| **9:30 – 10:00** | Recharger http://shop.local : le titre affiche « v3 ». Puis conclure | « Du commit à la production en environ 2 minutes, testé et surveillé. » |
 
 **Plan B :** si le build est long, montrer un build précédent déjà vert dans Jenkins, et
 `kubectl -n shop get deploy -o wide` pour voir les images taguées avec le hash.
