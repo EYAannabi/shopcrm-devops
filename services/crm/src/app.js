@@ -31,7 +31,7 @@ function recommendationFor(totalSpent, ordersCount) {
   let message;
   if (segment === 'VIP') message = `Client VIP : -${percent} % sur votre prochaine commande (code ${code})`;
   else if (segment === 'Fidèle') {
-    const missing = (VIP_SPENT - totalSpent).toFixed(2);
+    const missing = (VIP_SPENT - totalSpent).toFixed(2).replace('.', ',');
     message = `Merci pour votre fidélité : -${percent} % sur votre prochaine commande (code ${code}). Plus que ${missing} € d'achats pour devenir VIP (-15 %)`;
   } else {
     const missing = LOYAL_ORDERS - ordersCount;
